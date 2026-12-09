@@ -1,6 +1,5 @@
 "use client"
 import { useState } from "react"
-import { T } from "../../styles"
 import type { DiscordServer } from "../../lib/discordTypes"
 import { Icon } from "../Icons"
 

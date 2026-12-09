@@ -20,19 +20,15 @@ export default function PrivacyPolicyPage() {
           Kikar <span className="text-[hsl(226,72%,70%)]">Privacy Policy</span>
         </h1>
         <p className="text-white/50 text-sm mb-10">
-          kikkar.vercel.app · Last updated: August 10, 2026
+          Kikar AI Web &amp; Android · Last updated: December 9, 2026
         </p>
 
         <div className="space-y-8 text-white/80 text-sm leading-relaxed">
           <p>
             This Privacy Policy explains what information Kikar (&quot;we&quot;, &quot;our&quot;, &quot;us&quot;), an
-            AI-powered messaging application available at kikkar.vercel.app and as an Android app, collects
+            AI-powered social messaging workspace available on web and as an Android app, collects
             from you, how we use it, and the choices you have. By creating an account or using Kikar, you
             agree to the practices described here.
-          </p>
-          <p>
-            Kikar is currently in development / pre-launch. This policy is written to reflect what the
-            application does today and will be updated as features change.
           </p>
 
           <Section title="1. Information We Collect">
@@ -93,26 +89,29 @@ export default function PrivacyPolicyPage() {
               Our database, authentication, and file storage provider. Account credentials, profile data,
               characters, and messages are stored on Supabase&apos;s infrastructure.
             </p>
-            <SubHead>Google Gemini</SubHead>
+            <SubHead>Google Gemini &amp; Groq</SubHead>
             <p>
               Used to generate AI chat responses, analyze writing styles for persona replicas, and create AI images.
-              Messages, character prompts, and image prompts you submit are processed by Google&apos;s Gemini API to
+              Messages, character prompts, and image prompts you submit are processed by our AI inference providers to
               generate replies.
             </p>
+            <SubHead>Razorpay &amp; Stripe (Billing)</SubHead>
             <p>
-              These providers process data on our behalf and may retain it according to their own privacy
-              policies. We recommend reviewing their policies if you&apos;d like more detail on how they handle
-              data.
+              If you choose to upgrade to a paid plan, payment checkout and billing verification are handled securely
+              by Razorpay or Stripe. We never store your full card numbers or UPI PINs.
+            </p>
+            <p>
+              These providers process data on our behalf according to their own privacy policies and security standards.
             </p>
           </Section>
 
           <Section title="4. Data Storage & Security">
             <p>
-              Your data is stored on Supabase&apos;s cloud infrastructure. Passwords are hashed by Supabase Auth
-              and are never stored or visible to us in plain text. That said, no method of transmission or
-              storage is 100% secure, and as an early-stage, pre-launch project, Kikar has not yet undergone
-              a formal security audit. We encourage you not to share sensitive personal information in chats
-              or your profile beyond what&apos;s necessary.
+              Your data is stored on Supabase&apos;s cloud infrastructure protected by Row-Level Security (RLS),
+              server-verified authentication tokens, and encrypted TLS connections. Passwords are hashed by Supabase
+              Auth and are never visible to us in plain text. While no online system can guarantee absolute security,
+              we apply strict server-side validation and encourage you not to share sensitive secrets inside public
+              channels or AI prompts.
             </p>
           </Section>
 
@@ -146,9 +145,9 @@ export default function PrivacyPolicyPage() {
 
           <Section title="8. Changes to This Policy">
             <p>
-              We may update this Privacy Policy as Kikar&apos;s features evolve, especially as the app moves
-              from development toward public launch. We&apos;ll update the &quot;Last updated&quot; date above when
-              changes are made. Continued use of Kikar after changes means you accept the updated policy.
+              We may update this Privacy Policy as Kikar&apos;s features evolve. We&apos;ll update the &quot;Last
+              updated&quot; date above when changes are made. Continued use of Kikar after changes means you accept
+              the updated policy.
             </p>
           </Section>
 

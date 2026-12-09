@@ -1,7 +1,7 @@
 "use client"
 import { useState } from "react"
 import { T } from "../../styles"
-import type { DiscordServer, DiscordChannel } from "../../lib/discordTypes"
+import type { DiscordServer } from "../../lib/discordTypes"
 import { Icon } from "../Icons"
 
 interface Props {
@@ -112,8 +112,8 @@ export default function ChannelSidebar({
             <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
               {activeServer.name}
             </span>
-            <span style={{ fontSize: 13, color: "#9aa1ad", transform: serverDropdownOpen ? "rotate(180deg)" : "none", transition: "transform 0.2s" }}>
-              
+            <span style={{ fontSize: 13, color: "#9aa1ad", display: "flex", alignItems: "center", transform: serverDropdownOpen ? "rotate(180deg)" : "none", transition: "transform 0.2s" }}>
+              <Icon name="chevronDown" size={14} />
             </span>
           </button>
 
@@ -238,9 +238,10 @@ export default function ChannelSidebar({
               <button
                 type="button"
                 onClick={() => setSearchFilter("")}
-                style={{ background: "transparent", border: "none", color: "#9aa1ad", cursor: "pointer", fontSize: 11 }}
+                aria-label="Clear filter"
+                style={{ background: "transparent", border: "none", color: "#9aa1ad", cursor: "pointer", fontSize: 11, display: "flex", alignItems: "center" }}
               >
-                
+                <Icon name="x" size={12} />
               </button>
             )}
           </div>

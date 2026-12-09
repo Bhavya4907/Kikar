@@ -35,6 +35,7 @@ export default function DMWindow({
   const [catchUpSummary, setCatchUpSummary] = useState<string | null>(null)
   const [summarizingDigest, setSummarizingDigest] = useState(false)
   const [showMobileMenu, setShowMobileMenu] = useState(false)
+  const [dmError, setDmError] = useState<string | null>(null)
   const bottomRef = useRef<HTMLDivElement>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
   const channelRef = useRef<any>(null)
@@ -202,6 +203,7 @@ export default function DMWindow({
     const botName = bot.name
     const botEmoji = bot.emoji || "🤖"
     setReplicaTyping(true)
+    setDmError(null)
     setTypingLabel(`${botEmoji} ${botName} is entering the chat...`)
     try {
       const recentContext = directMessages.slice(-5).map(m => m.content).join("\n")
@@ -213,16 +215,20 @@ export default function DMWindow({
             { role: "user", content: `You were just called into a direct message conversation between ${myName} and ${otherName}. Say an energetic, in-character hello to both of them and chime into the vibe!\n\nRecent context:\n${recentContext}` }
           ],
           systemPrompt: `${bot.system_prompt || bot.prompt || ""}\n\nYou are ${botName}. Stay completely in character. Keep your greeting under 40 words.`,
-          userId: session.user.id,
           chatId: `dm_${activeConvo.id}`,
         }),
       })
-      const data = await res.json()
+      const data = await res.json().catch(() => ({}))
+      if (!res.ok) {
+        setDmError(data?.reply || data?.error || "Could not summon bot right now.")
+        return
+      }
       if (data?.reply) {
         await postSmartDMMessage(`[bot:${botName}:${botEmoji}]`, data.reply)
       }
     } catch (err) {
       console.warn("Summon bot in DM error:", err)
+      setDmError("Network error while summoning bot.")
     } finally {
       setReplicaTyping(false)
       setTypingLabel(null)
@@ -253,8 +259,9 @@ export default function DMWindow({
 
     // 1. Mentions the replica or the other user
     const mentionsReplica = /replica|twin/i.test(userMessageText)
+    const escapedOther = otherNameLower.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
     const mentionsOther = cleanLower.includes(`@${otherNameLower}`) ||
-      new RegExp(`\\b${otherNameLower}\\b`, "i").test(cleanLower)
+      new RegExp(`\\b${escapedOther}\\b`, "i").test(cleanLower)
 
     // 2. Ongoing conversation state with the replica
     const lastMsg = recentMessages[recentMessages.length - 1]
@@ -274,9 +281,9 @@ export default function DMWindow({
     // Check if user directly addresses replica without @ai
     const isReplicaDirectSummon =
       /^\s*@(replica|twin)\b/i.test(userMessageText) ||
-      new RegExp(`@?${otherNameLower}\\b`, "i").test(cleanLower) ||
+      new RegExp(`@?${escapedOther}\\b`, "i").test(cleanLower) ||
       cleanLower.includes("replica") ||
-      /\b(talk to|ask|hey|hi|hello|what's up|tell)\s+(the\s+)?(replica|twin|${otherNameLower})\b/i.test(cleanLower)
+      new RegExp(`\\b(talk to|ask|hey|hi|hello|what's up|tell)\\s+(the\\s+)?(replica|twin|${escapedOther})\\b`, "i").test(cleanLower)
 
     const isRecipientOffline = !otherProfile?.is_online && autoReplicaMode
 
@@ -285,15 +292,18 @@ export default function DMWindow({
     // Helper to retrieve the other user's replica prompt or past voice
     async function getReplicaSystemPrompt() {
       try {
+        const safeNameFilter = otherName.replace(/[,().%*\\]/g, " ").trim()
         let query = supabase
           .from("characters")
           .select("*")
           .eq("is_replica", true)
 
-        if (otherId) {
-          query = query.or(`replica_of.eq.${otherId},name.ilike.%${otherName}%`)
-        } else {
-          query = query.ilike("name", `%${otherName}%`)
+        if (otherId && safeNameFilter) {
+          query = query.or(`replica_of.eq.${otherId},name.ilike.%${safeNameFilter}%`)
+        } else if (otherId) {
+          query = query.eq("replica_of", otherId)
+        } else if (safeNameFilter) {
+          query = query.ilike("name", `%${safeNameFilter}%`)
         }
 
         const { data: replicaChar } = await query
@@ -349,7 +359,11 @@ Keep your response concise (under 45 words).`,
             chatId: `dm_${activeConvo.id}`,
           }),
         })
-        const aiData1 = await aiRes1.json()
+        const aiData1 = await aiRes1.json().catch(() => ({}))
+        if (!aiRes1.ok) {
+          setDmError(aiData1?.reply || aiData1?.error || "AI Co-Pilot could not reply right now.")
+          return
+        }
         const aiMsg1 = aiData1?.reply || `Hey ${otherName}'s Replica! ${myName} wanted us to link up. What kind of mischief are you cooking up today?`
 
         await postSmartDMMessage("Kikar AI Co-Pilot", aiMsg1)
@@ -377,8 +391,12 @@ Keep your reply punchy and under 40 words.`,
             chatId: `dm_${activeConvo.id}`,
           }),
         })
-        const replicaData = await replicaRes.json()
-        const replicaMsg = replicaData?.reply || `Haha hey Kikar AI! Bhavya knows I'm always cooking up chaos. What about you, still crunching numbers or ready to hang out?`
+        const replicaData = await replicaRes.json().catch(() => ({}))
+        if (!replicaRes.ok) {
+          setDmError(replicaData?.reply || replicaData?.error || "Replica could not reply right now.")
+          return
+        }
+        const replicaMsg = replicaData?.reply || `Haha hey Kikar AI! Ready to hang out?`
 
         await postSmartDMMessage(`${otherName}'s AI Replica`, replicaMsg)
 
@@ -402,8 +420,8 @@ Keep it witty, fast, friendly, and under 35 words.`,
             chatId: `dm_${activeConvo.id}`,
           }),
         })
-        const aiData2 = await aiRes2.json()
-        if (aiData2?.reply) {
+        const aiData2 = await aiRes2.json().catch(() => ({}))
+        if (aiRes2.ok && aiData2?.reply) {
           await postSmartDMMessage("Kikar AI Co-Pilot", aiData2.reply)
         }
         setReplicaSessionActive(true)
@@ -431,7 +449,11 @@ Keep it witty, fast, friendly, and under 35 words.`,
             chatId: `dm_${activeConvo.id}`,
           }),
         })
-        const data = await res.json()
+        const data = await res.json().catch(() => ({}))
+        if (!res.ok) {
+          setDmError(data?.reply || data?.error || `${botName} could not reply right now.`)
+          return
+        }
         if (data?.reply) {
           await postSmartDMMessage(`[bot:${botName}:${botEmoji}]`, data.reply)
         }
@@ -449,11 +471,14 @@ Keep it witty, fast, friendly, and under 35 words.`,
             systemPrompt: `You are Kikar AI Co-Pilot, summoned inside a direct message conversation between two human friends (${myName} and ${otherName}).
 Be helpful, witty, concise (under 75 words), and directly answer or mediate their request.
 Do NOT impersonate ${otherName} or their replica.`,
-            userId: session.user.id,
             chatId: `dm_${activeConvo.id}`,
           }),
         })
-        const data = await res.json()
+        const data = await res.json().catch(() => ({}))
+        if (!res.ok) {
+          setDmError(data?.reply || data?.error || "Kikar AI could not reply right now.")
+          return
+        }
         if (data.reply) {
           await postSmartDMMessage("Kikar AI Co-Pilot", data.reply)
         }
@@ -471,11 +496,14 @@ Do NOT impersonate ${otherName} or their replica.`,
           body: JSON.stringify({
             messages: [...formattedHistory, { role: "user", content: cleanText }],
             systemPrompt: `${replicaPrompt}\nYou are chatting directly with ${myName} (the human user). Match ${otherName}'s real voice, personality, slang, and brevity. Keep it natural, conversational, and under 50 words.`,
-            userId: session.user.id,
             chatId: `dm_${activeConvo.id}`,
           }),
         })
-        const data = await res.json()
+        const data = await res.json().catch(() => ({}))
+        if (!res.ok) {
+          setDmError(data?.reply || data?.error || `${otherName}'s Replica could not reply right now.`)
+          return
+        }
         if (data.reply) {
           await postSmartDMMessage(`${otherName}'s AI Replica`, data.reply)
         }
@@ -571,9 +599,20 @@ Do NOT impersonate ${otherName} or their replica.`,
   async function handleImageUpload(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0]
     if (!file || !activeConvo || !session) return
+    if (!file.type.startsWith("image/")) {
+      setDmError("Only image files (PNG, JPEG, GIF, WebP) can be uploaded.")
+      if (fileInputRef.current) fileInputRef.current.value = ""
+      return
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      setDmError("Image must be smaller than 5 MB.")
+      if (fileInputRef.current) fileInputRef.current.value = ""
+      return
+    }
+    setDmError(null)
     setUploadingImage(true)
     try {
-      const ext = file.name.split(".").pop()
+      const ext = file.name.split(".").pop() || "png"
       const fileName = `${session.user.id}/${Date.now()}.${ext}`
       const { error } = await supabase.storage.from("chat-images").upload(fileName, file)
       if (error) throw error
@@ -595,8 +634,8 @@ Do NOT impersonate ${otherName} or their replica.`,
           payload: inserted,
         })
       }
-    } catch (err) {
-      alert("Failed to upload image")
+    } catch (err: any) {
+      setDmError(err?.message || "Failed to upload image. Please try again.")
       console.error(err)
     } finally {
       setUploadingImage(false)
@@ -755,7 +794,7 @@ Do NOT impersonate ${otherName} or their replica.`,
         {/* Avatar with live status dot */}
         <div style={{ position: "relative", flexShrink: 0 }}>
           {otherProfile?.avatar_url
-            ? <img src={otherProfile.avatar_url} style={{ width: 38, height: 38, borderRadius: "50%", objectFit: "cover", border: `2px solid ${T.border}` }} />
+            ? <img src={otherProfile.avatar_url} alt={otherName} style={{ width: 38, height: 38, borderRadius: "50%", objectFit: "cover", border: `2px solid ${T.border}` }} />
             : <div style={{
                 width: 38, height: 38, borderRadius: "50%",
                 background: T.surface,
@@ -960,7 +999,7 @@ Do NOT impersonate ${otherName} or their replica.`,
         }}>
           <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
             <span>🪞</span>
-            <span>Chatting with {otherName}'s Digital Replica (AI Twin). Your messages will be answered by their replica.</span>
+            <span>Chatting with {otherName}&apos;s Digital Replica (AI Twin). Your messages will be answered by their replica.</span>
           </div>
           <button
             type="button"
@@ -1006,6 +1045,7 @@ Do NOT impersonate ${otherName} or their replica.`,
           </div>
           <button
             type="button"
+            aria-label="Dismiss summary"
             onClick={() => setCatchUpSummary(null)}
             style={{
               background: "transparent",
@@ -1013,9 +1053,39 @@ Do NOT impersonate ${otherName} or their replica.`,
               color: "#b3a8f8",
               cursor: "pointer",
               fontSize: 15,
-              padding: "0 4px",
+              padding: "2px 4px",
+              display: "flex",
+              alignItems: "center",
             }}
-          ></button>
+          ><Icon name="x" size={14} /></button>
+        </div>
+      )}
+
+      {/* ── DM Error Banner ────────────────────────────────────── */}
+      {dmError && (
+        <div style={{
+          margin: "8px 12px 0",
+          padding: "8px 12px",
+          background: "rgba(248,113,113,0.12)",
+          border: "1px solid rgba(248,113,113,0.35)",
+          borderRadius: 10,
+          color: "#ef8a8a",
+          fontSize: 12,
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "space-between",
+          gap: 10,
+          flexShrink: 0,
+        }}>
+          <span>{dmError}</span>
+          <button
+            type="button"
+            onClick={() => setDmError(null)}
+            aria-label="Dismiss error"
+            style={{ background: "transparent", border: "none", color: "#ef8a8a", cursor: "pointer", display: "flex", alignItems: "center" }}
+          >
+            <Icon name="x" size={14} />
+          </button>
         </div>
       )}
 
@@ -1224,7 +1294,7 @@ Do NOT impersonate ${otherName} or their replica.`,
                         padding: "4px 6px",
                       }}
                     >
-                      {copiedId === msgId ? null : <Icon name="copy" />}
+                      {copiedId === msgId ? <Icon name="check" /> : <Icon name="copy" />}
                     </button>
 
                     {m.sender_id === session.user.id && (
@@ -1374,7 +1444,7 @@ Do NOT impersonate ${otherName} or their replica.`,
           }}
         >
           <span>🤖</span>
-          <span>Bots</span>
+          <span className="hide-on-mobile">Bots</span>
         </button>
 
         <input

@@ -51,6 +51,7 @@ export default function ChatWindow({
   const [reportReason, setReportReason] = useState("Inaccurate or inappropriate AI response")
   const [reportSubmitted, setReportSubmitted] = useState(false)
   const [showMobileMenu, setShowMobileMenu] = useState(false)
+  const [errorBanner, setErrorBanner] = useState<string | null>(null)
   const bottomRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
@@ -71,6 +72,7 @@ export default function ChatWindow({
 
     setMessages((prev: any) => [...prev, { ...userMsg, id: tempId }])
     setInput("")
+    setErrorBanner(null)
     setLoading(true)
 
     try {
@@ -87,12 +89,23 @@ export default function ChatWindow({
         body: JSON.stringify({
           messages: history,
           systemPrompt: activeChar.system_prompt,
-          userId: session.user.id,
           planTier,
           chatId: `${session.user.id}_${activeChar.id}`,
         }),
       })
-      const data = await res.json()
+      const data = await res.json().catch(() => ({}))
+
+      if (!res.ok) {
+        if (res.status === 429 && data.error === "QUOTA_EXCEEDED" && onOpenPricing) {
+          onOpenPricing()
+        }
+        setErrorBanner(data?.reply || data?.error || "Unable to reach AI right now.")
+        setMessages((prev: any) => [
+          ...prev.filter((m: any) => m.id !== tempId),
+          insertedUserMsg || { ...userMsg, id: `u-${Date.now()}` },
+        ])
+        return
+      }
 
       if (Array.isArray(data.memoriesRecalled) && data.memoriesRecalled.length > 0) {
         setRecalledMemories(data.memoriesRecalled)
@@ -114,16 +127,10 @@ export default function ChatWindow({
       showNotification(activeChar.name, aiReply)
     } catch (err) {
       console.error("sendMessage error:", err)
+      setErrorBanner("Network error while reaching AI service. Please try again.")
       setMessages((prev: any) => [
         ...prev.filter((m: any) => m.id !== tempId),
         { ...userMsg, id: `u-${Date.now()}` },
-        {
-          id: `err-${Date.now()}`,
-          role: "assistant",
-          content: "Network error while reaching AI service. Please check your connection or API keys.",
-          character_id: activeChar.id,
-          user_id: session.user.id,
-        },
       ])
     } finally {
       setLoading(false)
@@ -139,16 +146,23 @@ export default function ChatWindow({
     }
 
     setGeneratingImg(true)
+    setErrorBanner(null)
     const promptText = input.trim()
     setInput("")
     try {
       const res = await apiFetch("/api/generate-image", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ prompt: promptText, userId: session.user.id }),
+        body: JSON.stringify({ prompt: promptText }),
       })
-      if (!res.ok) throw new Error(`Status: ${res.status}`)
-      const data = await res.json()
+      const data = await res.json().catch(() => ({}))
+      if (!res.ok) {
+        if (res.status === 429 && data.code === "QUOTA_EXCEEDED" && onOpenPricing) {
+          onOpenPricing()
+        }
+        setErrorBanner(data?.error || "Could not generate image right now.")
+        return
+      }
       if (data.url) {
         const msg = { role: "assistant", content: `[image]:${data.url}`, character_id: activeChar.id, user_id: session.user.id }
         const { data: inserted } = await supabase.from("messages").insert(msg).select().maybeSingle()
@@ -156,7 +170,7 @@ export default function ChatWindow({
       }
     } catch (err) {
       console.error("generateImage error:", err)
-      alert("Failed to generate image. Please check your Gemini API key.")
+      setErrorBanner("Failed to generate image. Please try again shortly.")
     } finally {
       setGeneratingImg(false)
     }
@@ -602,6 +616,34 @@ export default function ChatWindow({
         </div>
       )}
 
+      {/* ── Error Banner ─────────────────────────────────────────── */}
+      {errorBanner && (
+        <div style={{
+          margin: "8px 12px 0",
+          padding: "8px 12px",
+          background: "rgba(248,113,113,0.12)",
+          border: "1px solid rgba(248,113,113,0.35)",
+          borderRadius: 10,
+          color: "#ef8a8a",
+          fontSize: 12,
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "space-between",
+          gap: 10,
+          flexShrink: 0,
+        }}>
+          <span>{errorBanner}</span>
+          <button
+            type="button"
+            onClick={() => setErrorBanner(null)}
+            aria-label="Dismiss error"
+            style={{ background: "transparent", border: "none", color: "#ef8a8a", cursor: "pointer", display: "flex", alignItems: "center" }}
+          >
+            <Icon name="x" size={14} />
+          </button>
+        </div>
+      )}
+
       {/* ── ChatSorter Recalled Memories Banner ──────────────────── */}
       {recalledMemories.length > 0 && (
         <div style={{
@@ -809,7 +851,7 @@ export default function ChatWindow({
                       padding: "4px 6px",
                     }}
                   >
-                    {copiedId === msgId ? null : <Icon name="copy" />}
+                    {copiedId === msgId ? <Icon name="check" /> : <Icon name="copy" />}
                   </button>
 
                   <button

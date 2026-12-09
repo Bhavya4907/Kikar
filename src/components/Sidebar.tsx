@@ -330,6 +330,7 @@ export default function Sidebar({
                     {c.created_by === session.user.id && (
                       <button
                         type="button"
+                        aria-label={`Delete ${c.name}`}
                         style={{
                           background: "transparent",
                           border: "none",
@@ -339,6 +340,8 @@ export default function Sidebar({
                           padding: "4px 6px",
                           borderRadius: 6,
                           flexShrink: 0,
+                          display: "flex",
+                          alignItems: "center",
                         }}
                         onClick={e => {
                           e.stopPropagation()
@@ -346,7 +349,7 @@ export default function Sidebar({
                             onDeleteCharacter(c.id)
                           }
                         }}
-                      ></button>
+                      ><Icon name="trash" size={13} /></button>
                     )}
                   </div>
                 )
@@ -383,6 +386,7 @@ export default function Sidebar({
               {searchEmail && (
                 <button
                   type="button"
+                  aria-label="Clear search"
                   onClick={() => setSearchEmail("")}
                   style={{
                     position: "absolute",
@@ -394,8 +398,10 @@ export default function Sidebar({
                     color: T.muted,
                     cursor: "pointer",
                     fontSize: 12,
+                    display: "flex",
+                    alignItems: "center",
                   }}
-                ></button>
+                ><Icon name="x" size={12} /></button>
               )}
             </div>
             <button
@@ -484,7 +490,7 @@ export default function Sidebar({
             >
               <div style={{ position: "relative", flexShrink: 0 }}>
                 {searchResult.avatar_url ? (
-                  <img src={searchResult.avatar_url} style={{ width: 38, height: 38, borderRadius: "50%", objectFit: "cover" }} />
+                  <img src={searchResult.avatar_url} alt={searchResult.display_name || searchResult.username} style={{ width: 38, height: 38, borderRadius: "50%", objectFit: "cover" }} />
                 ) : (
                   <div style={{ width: 38, height: 38, borderRadius: "50%", background: T.surface, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 16 }}><Icon name="user" /></div>
                 )}
@@ -541,7 +547,7 @@ export default function Sidebar({
                   >
                     <div style={{ position: "relative", flexShrink: 0 }}>
                       {p.avatar_url ? (
-                        <img src={p.avatar_url} style={{ width: 40, height: 40, borderRadius: "50%", objectFit: "cover" }} />
+                        <img src={p.avatar_url} alt={p.display_name || p.username} style={{ width: 40, height: 40, borderRadius: "50%", objectFit: "cover" }} />
                       ) : (
                         <div style={{ width: 40, height: 40, borderRadius: "50%", background: T.surface, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 18 }}><Icon name="user" /></div>
                       )}

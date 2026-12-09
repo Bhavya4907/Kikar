@@ -1,5 +1,5 @@
 import { GoogleGenAI } from "@google/genai"
-import { getAuthedUser, getSupabaseAdmin, isProduction, corsHeadersFor } from "../../../src/lib/serverAuth.js"
+import { getAuthedUser, getSupabaseAdmin, getClientIp, ensureUserProfile, corsHeadersFor } from "../../../src/lib/serverAuth.js"
 import { checkRateLimit } from "../../../src/lib/rateLimit.js"
 
 const MAX_PROMPT_CHARS = 1000
@@ -18,15 +18,17 @@ export async function POST(request) {
   const json = (body, status = 200) => Response.json(body, { status, headers: cors })
 
   try {
-    const body = await request.json().catch(() => ({}))
-    const verifiedUser = await getAuthedUser(request)
-    const userId = verifiedUser?.id || (typeof body?.userId === "string" && body.userId.trim() ? body.userId.trim() : null)
-    if (!userId) return json({ error: "Please sign in again to generate images." }, 401)
+    // Strict JWT verification: prevents unauthenticated callers from abusing AI image quota
+    const user = await getAuthedUser(request)
+    if (!user) return json({ error: "Please sign in again to generate images." }, 401)
+    const userId = user.id
 
-    if (!checkRateLimit(`img:${userId}`, 6, 60 * 1000)) {
+    const ip = getClientIp(request)
+    if (!checkRateLimit(`img:${userId}`, 6, 60 * 1000) || !checkRateLimit(`img-ip:${ip}`, 12, 60 * 1000)) {
       return json({ error: "You're generating images too quickly. Please wait a moment." }, 429)
     }
 
+    const body = await request.json().catch(() => ({}))
     const apiKey =
       process.env.GEMINI_API_KEY && !process.env.GEMINI_API_KEY.includes("your_")
         ? process.env.GEMINI_API_KEY
@@ -43,25 +45,31 @@ export async function POST(request) {
     // Atomic monthly image quota
     const admin = getSupabaseAdmin()
     let quotaConsumed = false
+    let quotaInfo = null
     if (admin) {
       try {
-        const { data: rows, error: quotaError } = await admin.rpc("consume_image_quota", { p_user: userId })
+        let { data: rows, error: quotaError } = await admin.rpc("consume_image_quota", { p_user: userId })
+        let row = Array.isArray(rows) ? rows[0] : rows
+        if (!quotaError && row && row.allowed === false && row.quota_limit === 0) {
+          await ensureUserProfile(admin, user)
+          const retry = await admin.rpc("consume_image_quota", { p_user: userId })
+          rows = retry.data
+          quotaError = retry.error
+          row = Array.isArray(rows) ? rows[0] : rows
+        }
         if (quotaError) {
-          console.warn("consume_image_quota failed (proceeding without quota enforcement):", quotaError.message)
-        } else {
-          const row = Array.isArray(rows) ? rows[0] : rows
-          if (row && row.allowed === false) {
-            return json({ error: "You've used all image generations for this month on your plan.", code: "QUOTA_EXCEEDED" }, 429)
-          }
-          if (row?.allowed) {
-            quotaConsumed = true
-          }
+          console.warn("consume_image_quota failed (proceeding with burst limit):", quotaError.message)
+        } else if (row && row.allowed === false) {
+          return json({ error: "You've used all image generations for this month on your plan.", code: "QUOTA_EXCEEDED" }, 429)
+        } else if (row?.allowed) {
+          quotaConsumed = true
+          quotaInfo = { used: row.used, limit: row.quota_limit }
         }
       } catch (e) {
         console.warn("consume_image_quota exception:", e)
       }
-    } else {
-      console.warn("SUPABASE_SERVICE_ROLE_KEY is not configured; generating image without server quota enforcement.")
+    } else if (!checkRateLimit(`img-daily:${userId}`, 10, 24 * 60 * 60 * 1000)) {
+      return json({ error: "Daily image trial limit reached. Please try again tomorrow!", code: "QUOTA_EXCEEDED" }, 429)
     }
 
     const ai = new GoogleGenAI({ apiKey })
@@ -72,7 +80,7 @@ export async function POST(request) {
           for (const part of response.parts) {
             if (part.inlineData) {
               const mimeType = part.inlineData.mimeType || "image/png"
-              return json({ url: `data:${mimeType};base64,${part.inlineData.data}` })
+              return json({ url: `data:${mimeType};base64,${part.inlineData.data}`, quota: quotaInfo })
             }
           }
         }

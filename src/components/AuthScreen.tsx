@@ -1,5 +1,6 @@
 "use client"
 import { useState } from "react"
+import Link from "next/link"
 import { supabase, isSupabaseConfigured } from "../lib/supabase"
 import ElectricBorder from "./ElectricBorder"
 import GlareHover from "./GlareHover"
@@ -7,7 +8,7 @@ import LandingHero from "./LandingHero"
 import { Icon } from "./Icons"
 
 export default function AuthScreen() {
-  const [authMode, setAuthMode] = useState<"login" | "signup" | "forgot">("login")
+  const [authMode, setAuthMode] = useState<"login" | "signup" | "forgot">("signup")
   const [email, setEmail] = useState("")
   const [password, setPassword] = useState("")
   const [username, setUsername] = useState("")
@@ -15,8 +16,30 @@ export default function AuthScreen() {
   const [showPassword, setShowPassword] = useState(false)
   const [authError, setAuthError] = useState("")
   const [authSuccess, setAuthSuccess] = useState("")
+  const [needsVerification, setNeedsVerification] = useState(false)
   const [authLoading, setAuthLoading] = useState(false)
   const [showLanding, setShowLanding] = useState(true)
+
+  async function handleResendConfirmation() {
+    if (!email.trim() || !isSupabaseConfigured) return
+    setAuthLoading(true)
+    setAuthError("")
+    try {
+      const { error } = await supabase.auth.resend({
+        type: "signup",
+        email: email.trim(),
+      })
+      if (error) {
+        setAuthError(error.message)
+      } else {
+        setAuthSuccess("Confirmation link re-sent! Check your inbox and spam folder.")
+      }
+    } catch (err: any) {
+      setAuthError(err?.message || "Failed to resend verification email.")
+    } finally {
+      setAuthLoading(false)
+    }
+  }
 
   async function handleAuth(e?: React.FormEvent) {
     if (e) e.preventDefault()
@@ -77,13 +100,19 @@ export default function AuthScreen() {
           }
         }
       } else {
-        const cleanUsername = username.trim() || email.trim().split("@")[0]
-        const cleanDisplayName = displayName.trim() || cleanUsername
+        const rawHandle = (username.trim() || email.trim().split("@")[0])
+          .toLowerCase()
+          .replace(/[^a-z0-9_]/g, "_")
+          .replace(/^_+|_+$/g, "")
+          .slice(0, 24)
+        const cleanUsername = rawHandle.length >= 2 ? rawHandle : `kikar_${Date.now().toString(36)}`
+        const cleanDisplayName = displayName.trim() || username.trim() || cleanUsername
 
         const { data, error } = await supabase.auth.signUp({
           email: email.trim(),
           password,
           options: {
+            emailRedirectTo: typeof window !== "undefined" ? `${window.location.origin}/` : undefined,
             data: {
               username: cleanUsername,
               display_name: cleanDisplayName,
@@ -94,7 +123,8 @@ export default function AuthScreen() {
         if (error) {
           setAuthError(error.message)
         } else if (data?.user && !data?.session) {
-          setAuthSuccess("Account created successfully! Please check your email inbox to confirm your account, then sign in.")
+          setNeedsVerification(true)
+          setAuthSuccess("Account created! Please confirm your email via the link in your inbox, then sign in.")
           setAuthMode("login")
         } else if (data?.session) {
           // Auto signed in via session
@@ -109,7 +139,17 @@ export default function AuthScreen() {
   }
 
   if (showLanding) {
-    return <LandingHero onLaunchApp={() => setShowLanding(false)} />
+    return (
+      <LandingHero
+        onLaunchApp={(mode = "signup") => {
+          setAuthMode(mode)
+          setAuthError("")
+          setAuthSuccess("")
+          setNeedsVerification(false)
+          setShowLanding(false)
+        }}
+      />
+    )
   }
 
   return (
@@ -475,7 +515,32 @@ export default function AuthScreen() {
                 color: "hsl(226,72%,70%)",
                 fontSize: 13,
                 lineHeight: 1.5,
-              }}>{authSuccess}</div>
+                display: "flex",
+                flexDirection: "column",
+                gap: 6,
+              }}>
+                <span>{authSuccess}</span>
+                {needsVerification && email.trim() && (
+                  <button
+                    type="button"
+                    onClick={handleResendConfirmation}
+                    disabled={authLoading}
+                    style={{
+                      alignSelf: "flex-start",
+                      background: "transparent",
+                      border: "none",
+                      color: "#e6e8ec",
+                      textDecoration: "underline",
+                      fontSize: 12,
+                      fontWeight: 600,
+                      cursor: "pointer",
+                      padding: 0,
+                    }}
+                  >
+                    Resend confirmation email →
+                  </button>
+                )}
+              </div>
             )}
 
             {/* Signup hint */}
@@ -544,6 +609,18 @@ export default function AuthScreen() {
               )}
             </button>
 
+            <p style={{
+              margin: "4px 0 0",
+              textAlign: "center",
+              fontSize: 11,
+              color: "#6a7280",
+              lineHeight: 1.5,
+            }}>
+              By continuing, you agree to Kikar&apos;s{" "}
+              <Link href="/terms" style={{ color: "#9aa1ad", textDecoration: "underline" }}>Terms</Link>
+              {" "}and{" "}
+              <Link href="/privacy" style={{ color: "#9aa1ad", textDecoration: "underline" }}>Privacy Policy</Link>.
+            </p>
           </form>
         </ElectricBorder>
       </GlareHover>

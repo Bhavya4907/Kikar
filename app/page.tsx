@@ -70,34 +70,36 @@ export default function Home() {
     }
   }
 
+  const userId = session?.user?.id || null
+
   // ── Load characters ───────────────────────────────────────────
   useEffect(() => {
-    if (!session) return
+    if (!userId) return
     setCharsLoading(true)
     supabase.from("characters")
       .select("*")
       .order("created_at", { ascending: false })
       .then(({ data }) => { setCharacters(data || []); setCharsLoading(false) })
-  }, [session])
+  }, [userId])
 
   // ── Load messages for active character ────────────────────────
   useEffect(() => {
-    if (!activeChar || !session) { setMessages([]); return }
+    if (!activeChar?.id || !userId) { setMessages([]); return }
     supabase.from("messages").select("*")
-      .eq("character_id", activeChar.id).eq("user_id", session.user.id)
+      .eq("character_id", activeChar.id).eq("user_id", userId)
       .order("created_at", { ascending: true })
       .then(({ data }) => setMessages(data || []))
-  }, [activeChar, session])
+  }, [activeChar?.id, userId])
 
   // ── Load conversations (with periodic sync for new incoming DMs) ──
   useEffect(() => {
-    if (!session) return
+    if (!userId) return
 
     async function fetchConversations() {
       const { data } = await supabase
         .from("conversations")
         .select("*")
-        .or(`user1_id.eq.${session.user.id},user2_id.eq.${session.user.id}`)
+        .or(`user1_id.eq.${userId},user2_id.eq.${userId}`)
         .order("created_at", { ascending: false })
 
       if (!data) return
@@ -125,18 +127,18 @@ export default function Home() {
       if (!document.hidden) fetchConversations()
     }, 8000)
     return () => clearInterval(interval)
-  }, [session])
+  }, [userId])
 
   // ── Load profile & usage quotas (with auto-creation if missing) ──
   useEffect(() => {
-    if (!session) return
+    if (!userId || !session?.user) return
 
     async function loadProfileAndQuotas() {
       try {
         const { data: existing } = await supabase
           .from("profiles")
           .select("*")
-          .eq("id", session.user.id)
+          .eq("id", userId)
           .maybeSingle()
 
         if (existing) {
@@ -146,40 +148,55 @@ export default function Home() {
           }
         } else {
           const userMeta = session.user.user_metadata || {}
-          const emailPrefix = session.user.email?.split("@")[0] || "user"
-          const username = userMeta.username || emailPrefix
-          const displayName = userMeta.display_name || userMeta.full_name || username
+          const rawPrefix = String(userMeta.username || session.user.email?.split("@")[0] || "user")
+            .toLowerCase()
+            .replace(/[^a-z0-9_]/g, "_")
+            .slice(0, 22) || "user"
+          const displayName = userMeta.display_name || userMeta.full_name || rawPrefix
 
-          const newProfile = {
-            id: session.user.id,
-            username,
+          const buildProfileRow = (uname: string) => ({
+            id: userId,
+            username: uname,
             display_name: displayName,
             avatar_url: userMeta.avatar_url || "",
             bio: "",
             is_online: true,
             last_seen: new Date().toISOString(),
-          }
+          })
 
-          const { data: created } = await supabase
+          const initialRes = await supabase
             .from("profiles")
-            .upsert(newProfile, { onConflict: "id" })
+            .upsert(buildProfileRow(rawPrefix), { onConflict: "id" })
             .select()
             .maybeSingle()
 
-          setProfile(created || newProfile)
+          let created = initialRes.data
+
+          // Retry with unique short suffix if username already taken
+          if (initialRes.error?.code === "23505") {
+            const fallbackName = `${rawPrefix.slice(0, 18)}_${String(userId).slice(0, 4)}`
+            const retry = await supabase
+              .from("profiles")
+              .upsert(buildProfileRow(fallbackName), { onConflict: "id" })
+              .select()
+              .maybeSingle()
+            created = retry.data
+          }
+
+          setProfile(created || buildProfileRow(rawPrefix))
         }
 
         const { data: existingQuota } = await supabase
           .from("usage_quotas")
           .select("*")
-          .eq("user_id", session.user.id)
+          .eq("user_id", userId)
           .maybeSingle()
 
         if (existingQuota) {
           setQuota(existingQuota)
         } else {
           const defaultQuota: UsageQuota = {
-            user_id: session.user.id,
+            user_id: userId,
             daily_chat_used: 0,
             daily_chat_limit: 30,
             monthly_image_used: 0,
@@ -194,7 +211,8 @@ export default function Home() {
     }
 
     loadProfileAndQuotas()
-  }, [session])
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [userId])
 
   function consumeChatQuota(): boolean {
     if (!quota) return true
@@ -217,23 +235,23 @@ export default function Home() {
 
   // ── Online presence heartbeat ────────────────────────────────
   useEffect(() => {
-    if (!session) return
+    if (!userId) return
 
     supabase.from("profiles")
       .update({ is_online: true, last_seen: new Date().toISOString() })
-      .eq("id", session.user.id).then(() => {})
+      .eq("id", userId).then(() => {})
 
     const handleOffline = () => {
       supabase.from("profiles")
         .update({ is_online: false, last_seen: new Date().toISOString() })
-        .eq("id", session.user.id).then(() => {})
+        .eq("id", userId).then(() => {})
     }
     window.addEventListener("beforeunload", handleOffline)
 
     const heartbeat = setInterval(() => {
       supabase.from("profiles")
         .update({ is_online: true, last_seen: new Date().toISOString() })
-        .eq("id", session.user.id).then(() => {})
+        .eq("id", userId).then(() => {})
     }, 20000)
 
     return () => {
@@ -241,18 +259,18 @@ export default function Home() {
       clearInterval(heartbeat)
       handleOffline()
     }
-  }, [session])
+  }, [userId])
 
   // ── Load all profiles immediately & keep presence synced ────
   useEffect(() => {
-    if (!session) {
+    if (!userId) {
       setAllProfiles([])
       return
     }
 
     function fetchProfiles() {
       supabase.from("profiles").select("*")
-        .neq("id", session.user.id)
+        .neq("id", userId)
         .order("is_online", { ascending: false })
         .then(({ data }) => {
           if (data) setAllProfiles(prev => (sameData(prev, data) ? prev : data))
@@ -268,7 +286,7 @@ export default function Home() {
       .channel("profiles-online")
       .on("postgres_changes", { event: "*", schema: "public", table: "profiles" },
         (p) => {
-          if (p.eventType === "INSERT" && p.new.id !== session.user.id) {
+          if (p.eventType === "INSERT" && p.new.id !== userId) {
             setAllProfiles(prev => (prev.some(prof => prof.id === p.new.id) ? prev : [p.new, ...prev]))
           } else if (p.eventType === "UPDATE") {
             setAllProfiles(prev => prev.map(prof =>
@@ -282,27 +300,27 @@ export default function Home() {
       clearInterval(pollProfiles)
       supabase.removeChannel(ch)
     }
-  }, [session])
+  }, [userId])
 
   // ── Global DM notifications ───────────────────────────────────
   useEffect(() => {
-    if (!session) return
+    if (!userId) return
     const ch = supabase
       .channel("global-dm-notifications")
       .on("postgres_changes", { event: "INSERT", schema: "public", table: "direct_messages" },
         (p) => {
-          if (p.new.sender_id === session.user.id) return
+          if (p.new.sender_id === userId) return
           if (activeConvo?.id === p.new.conversation_id) return
           const convo = conversations.find(c => c.id === p.new.conversation_id)
           if (!convo) return
-          const other = convo.user1_id === session.user.id ? convo.user2 : convo.user1
+          const other = convo.user1_id === userId ? convo.user2 : convo.user1
           const name = other?.display_name || other?.username || "Someone"
           const isImage = p.new.content?.startsWith("[image]:")
           showNotification(`New message from ${name}`, isImage ? "Sent an image" : p.new.content)
         })
       .subscribe()
     return () => { supabase.removeChannel(ch) }
-  }, [session, conversations, activeConvo])
+  }, [userId, conversations, activeConvo])
 
   // ── Navigation ────────────────────────────────────────────────
   function openChar(c: any) {

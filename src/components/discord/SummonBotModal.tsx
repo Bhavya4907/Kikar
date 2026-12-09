@@ -207,7 +207,7 @@ export default function SummonBotModal({
               }}
             >
               <div style={{ fontSize: 32, marginBottom: 8 }}>🔍</div>
-              No custom bots found matching "{search}".
+              No custom bots found matching &quot;{search}&quot;.
               <br />
               <span style={{ fontSize: 12, color: T.muted2 }}>
                 Try searching for another name or build a new bot in the Persona Creator!

@@ -135,6 +135,7 @@ export default function ServerChatArea({
               type="button"
               className="cc-discord-mobile-menu-btn"
               onClick={onOpenMobileMenu}
+              aria-label="Open Servers & Channels"
               style={{
                 background: "transparent",
                 border: "none",
@@ -142,9 +143,12 @@ export default function ServerChatArea({
                 fontSize: 18,
                 cursor: "pointer",
                 padding: "4px 8px 4px 0",
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
               }}
             >
-              
+              <Icon name="menu" size={20} />
             </button>
           )}
 
@@ -329,9 +333,13 @@ export default function ServerChatArea({
                 cursor: "pointer",
                 fontWeight: 700,
                 fontSize: 11,
+                display: "flex",
+                alignItems: "center",
+                gap: 4,
               }}
             >
-              Disconnect 
+              <span>Disconnect</span>
+              <Icon name="x" size={12} />
             </button>
           )}
         </div>
@@ -385,6 +393,7 @@ export default function ServerChatArea({
           return (
             <div
               key={msg.id}
+              onClick={() => setHoveredMsgId(prev => (prev === msg.id ? null : msg.id))}
               onMouseEnter={() => setHoveredMsgId(msg.id)}
               onMouseLeave={() => setHoveredMsgId(null)}
               style={{
@@ -631,13 +640,35 @@ export default function ServerChatArea({
             style={{ display: "none" }}
             onChange={(e) => {
               const file = e.target.files?.[0]
-              if (file) {
-                const reader = new FileReader()
-                reader.onload = () => {
-                  onSendMessage("Shared an image:", reader.result as string)
-                }
-                reader.readAsDataURL(file)
+              if (!file) return
+              if (file.size > 5 * 1024 * 1024) {
+                alert("Please choose an image smaller than 5 MB.")
+                e.target.value = ""
+                return
               }
+              const reader = new FileReader()
+              reader.onload = () => {
+                const rawUrl = reader.result as string
+                const img = new Image()
+                img.onload = () => {
+                  const maxDim = 900
+                  const scale = Math.min(1, maxDim / Math.max(img.width, img.height))
+                  const canvas = document.createElement("canvas")
+                  canvas.width = Math.round(img.width * scale)
+                  canvas.height = Math.round(img.height * scale)
+                  const ctx = canvas.getContext("2d")
+                  if (ctx) {
+                    ctx.drawImage(img, 0, 0, canvas.width, canvas.height)
+                    onSendMessage("Shared an image:", canvas.toDataURL("image/jpeg", 0.78))
+                  } else {
+                    onSendMessage("Shared an image:", rawUrl)
+                  }
+                }
+                img.onerror = () => onSendMessage("Shared an image:", rawUrl)
+                img.src = rawUrl
+              }
+              reader.readAsDataURL(file)
+              e.target.value = ""
             }}
           />
 
@@ -722,7 +753,7 @@ export default function ServerChatArea({
             }}
           >
             <span>🤖</span>
-            <span>Bots</span>
+            <span className="hide-on-mobile">Bots</span>
           </button>
 
           {/* AI Image Generation Button */}

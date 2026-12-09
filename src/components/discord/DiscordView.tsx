@@ -17,6 +17,7 @@ import ChatWindow from "../ChatWindow"
 import CharacterForm from "../CharacterForm"
 import type { DiscordServer, DiscordChannel, DiscordMessage, DiscordMember } from "../../lib/discordTypes"
 import type { PlanTier, UsageQuota } from "../../lib/types"
+import { Icon } from "../Icons"
 
 interface Props {
   session: any
@@ -72,12 +73,19 @@ const DEFAULT_SERVERS: DiscordServer[] = [
   },
 ]
 
+let sharedChimeCtx: AudioContext | null = null
+
 function playDiscordChime(type: "join" | "leave") {
   if (typeof window === "undefined") return
   try {
     const AudioContextClass = window.AudioContext || (window as any).webkitAudioContext
     if (!AudioContextClass) return
-    const ctx = new AudioContextClass()
+    if (!sharedChimeCtx || sharedChimeCtx.state === "closed") {
+      sharedChimeCtx = new AudioContextClass()
+    } else if (sharedChimeCtx.state === "suspended") {
+      sharedChimeCtx.resume().catch(() => {})
+    }
+    const ctx = sharedChimeCtx
     const osc = ctx.createOscillator()
     const gain = ctx.createGain()
     osc.connect(gain)
@@ -165,6 +173,7 @@ export default function DiscordView({
 
   const realtimeChannelRef = useRef<any>(null)
   const voiceManagerRef = useRef<WebRTCVoiceManager | null>(null)
+  const channelMessagesRef = useRef<Record<string, DiscordMessage[]>>({})
 
   const myName = profile?.display_name || profile?.username || session?.user?.email?.split("@")[0] || "User"
 
@@ -178,7 +187,7 @@ export default function DiscordView({
     }
   }, [])
 
-  const [channelMessages, setChannelMessages] = useState<Record<string, DiscordMessage[]>>({
+  const [channelMessages, setChannelMessages] = useState<Record<string, DiscordMessage[]>>(() => ({
     "kc-general": [
       {
         id: "msg-welcome-1",
@@ -203,7 +212,11 @@ export default function DiscordView({
         created_at: new Date().toISOString(),
       },
     ],
-  })
+  }))
+
+  useEffect(() => {
+    channelMessagesRef.current = channelMessages
+  }, [channelMessages])
 
   useEffect(() => {
     const savedServers = localStorage.getItem("kikar_discord_servers")
@@ -325,7 +338,46 @@ export default function DiscordView({
           })
         }
       })
-      .subscribe()
+      .on("broadcast", { event: "request-sync" }, ({ payload }) => {
+        if (payload?.channelId === activeChannel.id && payload?.requesterId !== session?.user?.id) {
+          const current = (channelMessagesRef.current[activeChannel.id] || []).slice(-20)
+          if (current.length > 0) {
+            channel.send({
+              type: "broadcast",
+              event: "sync-history",
+              payload: { channelId: activeChannel.id, messages: current },
+            })
+          }
+        }
+      })
+      .on("broadcast", { event: "sync-history" }, ({ payload }) => {
+        if (payload?.channelId === activeChannel.id && Array.isArray(payload.messages)) {
+          setChannelMessages((prev) => {
+            const existing = prev[activeChannel.id] || []
+            const map = new Map<string, DiscordMessage>()
+            for (const m of existing) map.set(m.id, m)
+            for (const m of payload.messages) {
+              if (m?.id && !map.has(m.id)) map.set(m.id, m)
+            }
+            const merged = Array.from(map.values()).sort(
+              (a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime()
+            )
+            if (merged.length === existing.length) return prev
+            const updated = { ...prev, [activeChannel.id]: merged }
+            try { localStorage.setItem("kikar_discord_messages", JSON.stringify(updated)) } catch {}
+            return updated
+          })
+        }
+      })
+      .subscribe((status) => {
+        if (status === "SUBSCRIBED") {
+          channel.send({
+            type: "broadcast",
+            event: "request-sync",
+            payload: { channelId: activeChannel.id, requesterId: session?.user?.id || "guest" },
+          })
+        }
+      })
 
     realtimeChannelRef.current = channel
 
@@ -737,7 +789,11 @@ export default function DiscordView({
                 userId: session?.user?.id,
               }),
             })
-            const data = await res.json()
+            const data = await res.json().catch(() => ({}))
+            if (!res.ok) {
+              if (res.status === 429 && data?.error === "QUOTA_EXCEEDED") onOpenPricing()
+              return
+            }
             const isRep = !!matchedChar.is_replica
             const botReply: DiscordMessage = {
               id: `char-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
@@ -811,7 +867,11 @@ export default function DiscordView({
                 userId: session?.user?.id,
               }),
             })
-            const data = await res.json()
+            const data = await res.json().catch(() => ({}))
+            if (!res.ok) {
+              if (res.status === 429 && data?.error === "QUOTA_EXCEEDED") onOpenPricing()
+              return
+            }
             const repReply: DiscordMessage = {
               id: `rep-${Date.now()}`,
               channelId: activeChannel.id,
@@ -884,7 +944,11 @@ Keep your answer concise, engaging, and formatting-rich (markdown). Use emojis s
               userId: session?.user?.id,
             }),
           })
-          const data = await res.json()
+          const data = await res.json().catch(() => ({}))
+          if (!res.ok) {
+            if (res.status === 429 && data?.error === "QUOTA_EXCEEDED") onOpenPricing()
+            return
+          }
           const botReply: DiscordMessage = {
             id: `ai-${Date.now()}`,
             channelId: activeChannel.id,
@@ -951,7 +1015,24 @@ Keep your answer concise, engaging, and formatting-rich (markdown). Use emojis s
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ prompt, userId: session?.user?.id }),
       })
-      const data = await res.json()
+      const data = await res.json().catch(() => ({}))
+      if (!res.ok) {
+        if (res.status === 429 && data?.code === "QUOTA_EXCEEDED") onOpenPricing()
+        const failMsg: DiscordMessage = {
+          id: `fail-${Date.now()}`,
+          channelId: activeChannel.id,
+          senderId: "system",
+          senderName: "System",
+          role: "system",
+          content: data?.error || "Could not generate image right now.",
+          created_at: new Date().toISOString(),
+        }
+        setChannelMessages((prev) => ({
+          ...prev,
+          [activeChannel.id]: [...(prev[activeChannel.id] || []), failMsg],
+        }))
+        return
+      }
 
       if (data?.url) {
         const artMsg: DiscordMessage = {
@@ -1088,7 +1169,11 @@ Keep your answer concise, engaging, and formatting-rich (markdown). Use emojis s
             userId: session?.user?.id,
           }),
         })
-        const data = await res.json()
+        const data = await res.json().catch(() => ({}))
+        if (!res.ok) {
+          if (res.status === 429 && data?.error === "QUOTA_EXCEEDED") onOpenPricing()
+          return
+        }
         const isRep = !!bot.is_replica
         const botReply: DiscordMessage = {
           id: `char-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
@@ -1261,11 +1346,12 @@ Keep your answer concise, engaging, and formatting-rich (markdown). Use emojis s
         }}
       >
         {/* Mobile Top Navigation Strip when inside Home Subviews (Fellows / Radar / Personas) */}
-        {activeServerId === null && !activeConvo && !activeChar && (
+        {activeServerId === null && !activeConvo && !activeChar && !showCharForm && (
           <div className="cc-discord-mobile-topbar">
             <button
               type="button"
               onClick={() => setMobileDrawerOpen(true)}
+              aria-label="Open Servers & Channels"
               style={{
                 background: "rgba(255,255,255,0.06)",
                 border: "1px solid rgba(255,255,255,0.12)",
@@ -1281,7 +1367,7 @@ Keep your answer concise, engaging, and formatting-rich (markdown). Use emojis s
               }}
               title="Open Servers & Channels"
             >
-              
+              <Icon name="menu" size={18} />
             </button>
             <div style={{ display: "flex", gap: 6, flex: 1, justifyContent: "center" }}>
               {([

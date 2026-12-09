@@ -19,13 +19,13 @@ export default function TermsOfServicePage() {
           Kikar <span className="text-[hsl(226,72%,70%)]">Terms of Service</span>
         </h1>
         <p className="text-white/50 text-sm mb-10">
-          kikkar.vercel.app · Effective Date: November 2026
+          Kikar AI Web &amp; Android · Effective Date: December 9, 2026
         </p>
 
         <div className="space-y-8 text-white/80 text-sm leading-relaxed">
           <p>
-            Welcome to Kikar (&quot;we&quot;, &quot;our&quot;, &quot;us&quot;). By accessing or using Kikar at
-            kikkar.vercel.app or through our Android mobile application, you agree to be bound by these Terms of
+            Welcome to Kikar (&quot;we&quot;, &quot;our&quot;, &quot;us&quot;). By accessing or using Kikar on the web
+            or through our Android mobile application, you agree to be bound by these Terms of
             Service and our <Link href="/privacy" className="text-[hsl(226,72%,70%)] underline">Privacy Policy</Link>.
           </p>
 

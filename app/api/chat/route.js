@@ -1,6 +1,6 @@
 import { GoogleGenAI } from "@google/genai"
 import { searchMemories, processMessage, isChatSorterEnabled, buildScopedChatId } from "../../../src/lib/chatsorter.js"
-import { getAuthedUser, getSupabaseAdmin, isProduction, corsHeadersFor } from "../../../src/lib/serverAuth.js"
+import { getAuthedUser, getSupabaseAdmin, getClientIp, ensureUserProfile, corsHeadersFor } from "../../../src/lib/serverAuth.js"
 import { checkRateLimit } from "../../../src/lib/rateLimit.js"
 
 const MAX_MESSAGES = 40
@@ -9,7 +9,7 @@ const MAX_SYSTEM_PROMPT_CHARS = 8000
 const MAX_OUTPUT_TOKENS = 2048
 
 // Model cascades can be overridden from the environment (comma-separated) so a retired model
-// never needs a code change. Retired / unreleased IDs were removed from the defaults.
+// never needs a code change.
 function modelList(envName, fallback) {
   const raw = (process.env[envName] || "").split(",").map((s) => s.trim()).filter(Boolean)
   return raw.length ? raw : fallback
@@ -20,10 +20,6 @@ const PAID_MODELS = () =>
     "gemini-2.0-flash",
     "gemini-2.5-flash-lite",
     "gemini-flash-lite-latest",
-    "gemini-1.5-flash",
-    "gemini-1.5-pro",
-    "gemini-3.5-flash",
-    "gemini-3.5-flash-lite",
   ])
 const FREE_MODELS = () =>
   modelList("GEMINI_CHAT_MODELS_FREE", [
@@ -31,8 +27,6 @@ const FREE_MODELS = () =>
     "gemini-2.5-flash",
     "gemini-2.0-flash",
     "gemini-flash-lite-latest",
-    "gemini-1.5-flash",
-    "gemini-3.5-flash-lite",
   ])
 
 export async function OPTIONS(request) {
@@ -115,6 +109,7 @@ async function callGroq(messages, systemPrompt, maxTokens) {
           max_tokens: Math.min(Math.max(Number(maxTokens) || 600, 1), MAX_OUTPUT_TOKENS),
           messages: [...(systemPrompt ? [{ role: "system", content: systemPrompt }] : []), ...cleanMessages],
         }),
+        signal: AbortSignal.timeout(15000),
       })
       const data = await res.json()
       const reply = data?.choices?.[0]?.message?.content
@@ -131,16 +126,16 @@ export async function POST(request) {
   const json = (body, status = 200) => Response.json(body, { status, headers: cors })
 
   try {
-    // ── 1. Authentication: verified token with graceful body fallback ──
-    const body = await request.json().catch(() => ({}))
-    const verifiedUser = await getAuthedUser(request)
-    const userId = verifiedUser?.id || (typeof body?.userId === "string" && body.userId.trim() ? body.userId.trim() : null)
-    if (!userId) {
+    // ── 1. Authentication: identity comes strictly from the verified Supabase JWT ──
+    const user = await getAuthedUser(request)
+    if (!user) {
       return json({ reply: "Please sign in again to keep chatting.", error: "UNAUTHORIZED" }, 401)
     }
+    const userId = user.id
 
-    // ── 2. Burst rate limit (per user) ──
-    if (!checkRateLimit(`chat:${userId}`)) {
+    // ── 2. Burst rate limit (per verified user + per IP) ──
+    const clientIp = getClientIp(request)
+    if (!checkRateLimit(`chat:${userId}`) || !checkRateLimit(`chat-ip:${clientIp}`, 40, 60 * 1000)) {
       return json(
         { reply: "You're sending messages too quickly! Please wait a moment and try again.", error: "RATE_LIMIT_EXCEEDED" },
         429
@@ -148,6 +143,7 @@ export async function POST(request) {
     }
 
     // ── 3. Validate input ──
+    const body = await request.json().catch(() => ({}))
     const { messages, maxTokens, chatId } = body
     const systemPrompt = String(body.systemPrompt || "").slice(0, MAX_SYSTEM_PROMPT_CHARS)
 
@@ -160,6 +156,7 @@ export async function POST(request) {
     const admin = getSupabaseAdmin()
     let planTier = "free"
     let quotaConsumed = false
+    let quotaInfo = null
 
     if (admin) {
       try {
@@ -170,31 +167,42 @@ export async function POST(request) {
       }
 
       try {
-        const { data: quotaRows, error: quotaError } = await admin.rpc("consume_chat_quota", { p_user: userId })
+        let { data: quotaRows, error: quotaError } = await admin.rpc("consume_chat_quota", { p_user: userId })
+        let row = Array.isArray(quotaRows) ? quotaRows[0] : quotaRows
+
+        // Self-heal if a user just signed up and their profile trigger row wasn't ready yet
+        if (!quotaError && row && row.allowed === false && row.quota_limit === 0) {
+          await ensureUserProfile(admin, user)
+          const retry = await admin.rpc("consume_chat_quota", { p_user: userId })
+          quotaRows = retry.data
+          quotaError = retry.error
+          row = Array.isArray(quotaRows) ? quotaRows[0] : quotaRows
+        }
+
         if (quotaError) {
-          console.warn("consume_chat_quota RPC unavailable or failed (proceeding without quota block):", quotaError.message)
-        } else {
-          const row = Array.isArray(quotaRows) ? quotaRows[0] : quotaRows
-          if (row && row.allowed === false) {
-            return json(
-              {
-                reply: "You've reached today's AI chat limit for your plan. Upgrade or come back tomorrow!",
-                error: "QUOTA_EXCEEDED",
-                used: row?.used ?? null,
-                limit: row?.quota_limit ?? null,
-              },
-              429
-            )
-          }
-          if (row?.allowed) {
-            quotaConsumed = true
-          }
+          console.warn("consume_chat_quota RPC unavailable or failed (proceeding with burst limit):", quotaError.message)
+        } else if (row && row.allowed === false) {
+          return json(
+            {
+              reply: "You've reached today's AI chat limit for your plan. Upgrade or come back tomorrow!",
+              error: "QUOTA_EXCEEDED",
+              used: row?.used ?? null,
+              limit: row?.quota_limit ?? null,
+            },
+            429
+          )
+        } else if (row?.allowed) {
+          quotaConsumed = true
+          quotaInfo = { used: row.used, limit: row.quota_limit }
         }
       } catch (err) {
-        console.warn("consume_chat_quota exception (proceeding without quota block):", err?.message || err)
+        console.warn("consume_chat_quota exception (proceeding with burst limit):", err?.message || err)
       }
-    } else {
-      console.warn("SUPABASE_SERVICE_ROLE_KEY is not configured; serving chat without server quota enforcement.")
+    } else if (!checkRateLimit(`chat-hourly:${userId}`, 120, 60 * 60 * 1000)) {
+      return json(
+        { reply: "Hourly fair-use limit reached. Please take a short breather or upgrade!", error: "RATE_LIMIT_EXCEEDED" },
+        429
+      )
     }
 
     const refund = async () => {
@@ -259,7 +267,7 @@ export async function POST(request) {
           const replyText = extractText(response)
           if (replyText) {
             indexMemory(replyText)
-            return json({ reply: replyText, memoriesRecalled: recalledMemories, modelUsed: model })
+            return json({ reply: replyText, memoriesRecalled: recalledMemories, modelUsed: model, quota: quotaInfo })
           }
         } catch (err) {
           console.warn(`Model ${model} failed, trying next candidate:`, err?.message || err)
@@ -270,7 +278,7 @@ export async function POST(request) {
     const groq = await callGroq(messages, effectiveSystemPrompt, maxTokens)
     if (groq) {
       indexMemory(groq.reply)
-      return json({ reply: groq.reply, memoriesRecalled: recalledMemories, modelUsed: groq.modelUsed })
+      return json({ reply: groq.reply, memoriesRecalled: recalledMemories, modelUsed: groq.modelUsed, quota: quotaInfo })
     }
 
     await refund()

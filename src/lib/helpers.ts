@@ -17,7 +17,7 @@ export function showNotification(title: string, body: string) {
   if (typeof window === "undefined" || !("Notification" in window)) return
   if (Notification.permission !== "granted") return
   if (document.visibilityState === "visible") return
-  new Notification(title, { body, icon: "/favicon.ico" })
+  new Notification(title, { body, icon: "/icon" })
 }
 
 export async function requestNotificationPermission() {

@@ -521,6 +521,7 @@ export default function RandomMatchWindow({
               type="button"
               onClick={handleLeave}
               title="Leave to lobby"
+              aria-label="Leave to lobby"
               style={{
                 width: 32,
                 height: 32,
@@ -530,9 +531,12 @@ export default function RandomMatchWindow({
                 color: T.muted,
                 cursor: "pointer",
                 fontSize: 14,
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
               }}
             >
-              
+              <Icon name="x" size={15} />
             </button>
           </div>
         ) : null}

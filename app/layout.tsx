@@ -1,9 +1,60 @@
 import type { Metadata, Viewport } from "next";
+import { Inter, Sora } from "next/font/google";
 import "./globals.css";
 
+const inter = Inter({
+  subsets: ["latin"],
+  variable: "--font-inter-var",
+  display: "swap",
+});
+
+const sora = Sora({
+  subsets: ["latin"],
+  variable: "--font-sora-var",
+  display: "swap",
+});
+
+const siteUrl =
+  process.env.NEXT_PUBLIC_SITE_URL ||
+  (process.env.VERCEL_PROJECT_PRODUCTION_URL
+    ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`
+    : process.env.VERCEL_URL
+      ? `https://${process.env.VERCEL_URL}`
+      : "https://kikar-git-main-bhavya4907s-projects.vercel.app");
+
 export const metadata: Metadata = {
-  title: "Kikar AI — Chat with Characters & Replicas",
-  description: "Create AI-powered characters and chat. Build digital replicas of real people from their messages.",
+  metadataBase: new URL(siteUrl),
+  title: {
+    default: "Kikar AI — Discord-Style AI Servers, Digital Replicas & Live Radar",
+    template: "%s | Kikar AI",
+  },
+  description:
+    "Hang out in AI-native Discord servers, match with live strangers on Kikar Radar, summon custom @bots in any chat, and let your Digital Twin reply when you're offline.",
+  keywords: [
+    "Kikar AI",
+    "AI Discord",
+    "Digital Replica",
+    "AI Personas",
+    "Kikar Radar",
+    "Multiplayer AI Chat",
+    "WebRTC Voice",
+  ],
+  applicationName: "Kikar AI",
+  openGraph: {
+    type: "website",
+    locale: "en_US",
+    url: "/",
+    siteName: "Kikar AI",
+    title: "Kikar AI — Where Friends & AI Replicas Hang Out Live",
+    description:
+      "AI-native Discord servers, universal @bot summoning, live stranger Radar with an AI Wingman, and offline Digital Replicas.",
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "Kikar AI — Discord-Style AI Servers & Digital Replicas",
+    description:
+      "Multiplayer AI workspaces, custom @bot summoning in any chat, live Radar matchmaking, WebRTC voice lounges, and offline Digital Twins.",
+  },
 };
 
 export const viewport: Viewport = {
@@ -21,16 +72,10 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" className="h-full">
-      <head>
-        <link rel="preconnect" href="https://fonts.googleapis.com" />
-        <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
-        <link
-          href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap"
-          rel="stylesheet"
-        />
-      </head>
-      <body className="min-h-full flex flex-col antialiased overflow-x-hidden">{children}</body>
+    <html lang="en" className={`h-full ${inter.variable} ${sora.variable}`}>
+      <body className={`${inter.className} min-h-full flex flex-col antialiased overflow-x-hidden`}>
+        {children}
+      </body>
     </html>
   );
 }

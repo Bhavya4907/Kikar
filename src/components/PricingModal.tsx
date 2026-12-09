@@ -56,10 +56,10 @@ export default function PricingModal({
       accent: T.primary,
       features: [
         "Always-On Offline Digital Replica in DMs",
-        "500 daily AI messages routed to Gemini 3.5 Flash",
-        "Persistent long-term memory (ChatSorter + pgvector)",
-        "Morning Catch-Up Digest for offline replica chats",
-        "50 high-res AI image generations per month",
+        "500 daily AI messages routed to Gemini Flash",
+        "Persistent long-term memory across sessions",
+        "Catch-Up Digest for offline replica chats",
+        "50 AI image generations per month",
       ],
     },
     {
@@ -71,10 +71,10 @@ export default function PricingModal({
       accent: "#8b7cf6",
       features: [
         "Unlimited priority AI persona & Replica messages",
-        "250 monthly AI image generations stored on CDN",
-        "Expressive AI Voice Note playback & custom tuning",
+        "250 monthly AI image generations",
+        "Expressive AI voice playback & custom tuning",
         "Multiplayer @ai Co-Pilot inside human DM threads",
-        "Verified Creator Badge & Marketplace tip jar eligibility",
+        "Priority model cascade & creator showcase",
       ],
     },
   ]
@@ -125,7 +125,7 @@ export default function PricingModal({
             email: session?.user?.email || "",
           },
           theme: {
-            color: "#16a34a",
+            color: "#7c93ec",
           },
         }
 
@@ -229,6 +229,7 @@ export default function PricingModal({
             <button
               type="button"
               onClick={onClose}
+              aria-label="Close pricing modal"
               style={{
                 width: 34,
                 height: 34,
@@ -238,9 +239,12 @@ export default function PricingModal({
                 color: T.muted,
                 fontSize: 16,
                 cursor: "pointer",
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
               }}
             >
-              
+              <Icon name="x" size={16} />
             </button>
           </div>
         </div>
@@ -346,7 +350,7 @@ export default function PricingModal({
                   <ul style={{ listStyle: "none", padding: 0, margin: "0 0 20px", display: "flex", flexDirection: "column", gap: 9 }}>
                     {t.features.map(f => (
                       <li key={f} style={{ fontSize: 12, color: T.muted, display: "flex", alignItems: "flex-start", gap: 8, lineHeight: 1.45 }}>
-                        <span style={{ color: t.accent, fontWeight: 700 }}></span>
+                        <span style={{ color: t.accent, fontWeight: 700, marginTop: 2 }}><Icon name="check" size={13} /></span>
                         <span>{f}</span>
                       </li>
                     ))}

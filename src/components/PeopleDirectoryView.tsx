@@ -151,6 +151,7 @@ export default function PeopleDirectoryView({
             <button
               type="button"
               onClick={() => setSearchQuery("")}
+              aria-label="Clear search"
               style={{
                 position: "absolute",
                 right: 10,
@@ -161,9 +162,11 @@ export default function PeopleDirectoryView({
                 color: T.muted,
                 cursor: "pointer",
                 fontSize: 13,
+                display: "flex",
+                alignItems: "center",
               }}
             >
-              
+              <Icon name="x" size={14} />
             </button>
           )}
         </div>
@@ -189,7 +192,7 @@ export default function PeopleDirectoryView({
             }}
           >
             <span><Icon name="radar" /></span>
-            <span>Omegle Radar</span>
+            <span>Kikar Radar</span>
           </button>
         )}
       </div>

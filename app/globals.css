@@ -1,5 +1,12 @@
 @import "tailwindcss";
 
+@theme inline {
+  --font-sora: var(--font-sora-var), var(--font-inter-var), -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --color-background: #0f1115;
+  --color-foreground: #e6e8ec;
+  --color-primary: hsl(226, 72%, 70%);
+}
+
 /* ── KIKAR Theme & Tokens ─────────────────────────────────────────────
    Near-black cool grays (no pure black), layered surfaces, one desaturated
    indigo accent, off-white text. Status colors are separate and muted. */
@@ -101,6 +108,13 @@ button, nav, .cc-mobile-bottom-nav, .cc-tab, .cc-back-btn {
 @keyframes fade-in {
   0%   { opacity: 0; }
   100% { opacity: 1; }
+}
+
+@keyframes ping {
+  75%, 100% {
+    transform: scale(1.85);
+    opacity: 0;
+  }
 }
 
 @keyframes slide-in-right {

@@ -208,7 +208,7 @@ export default function AIGridView({
   }
 
   return (
-    <div style={{ ...S.aiGridWrap, height: "100dvh", overflow: "hidden" }}>
+    <div style={{ ...S.aiGridWrap, height: "100%", overflow: "hidden" }}>
       {/* Mobile-Responsive Header */}
       <div className="cc-grid-header">
         {/* Top Left: Mode Switchers */}
@@ -231,8 +231,8 @@ export default function AIGridView({
               fontFamily: T.font,
             }}
           >
-            <span>◉</span>
-            <span>People</span>
+            <span><Icon name="users" size={14} /></span>
+            <span>Fellows</span>
           </button>
 
           <button
@@ -301,7 +301,7 @@ export default function AIGridView({
                 gap: 4,
               }}
             >
-              <span><Icon name="radar" /></span>
+              <span><Icon name="crown" size={13} /></span>
               <span>{planTier === "free" ? "Plus" : planTier.toUpperCase()}</span>
             </button>
           )}
@@ -330,7 +330,7 @@ export default function AIGridView({
             onClick={onSignOut}
             title="Sign out"
             style={{
-              padding: "0 9px",
+              padding: "0 10px",
               height: 34,
               background: T.bgAlt,
               border: `1px solid ${T.border}`,
@@ -341,7 +341,7 @@ export default function AIGridView({
               fontWeight: 600,
               fontFamily: T.font,
             }}
-          >OUT</button>
+          >Sign Out</button>
 
           <button
             type="button"

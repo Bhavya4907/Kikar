@@ -128,6 +128,7 @@ export default function ProfileForm({ session, profile, onSaved, onCancel }: Pro
           {editProfile.avatar_url
             ? <img
                 src={editProfile.avatar_url}
+                alt={editProfile.display_name || "Profile avatar"}
                 style={{
                   width: 86,
                   height: 86,

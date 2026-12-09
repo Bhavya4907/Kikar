@@ -293,11 +293,27 @@ create policy "Users can submit safety reports"
 
 create or replace function public.handle_new_user()
 returns trigger as $$
+declare
+  v_base text;
+  v_username text;
 begin
+  v_base := lower(regexp_replace(
+    coalesce(new.raw_user_meta_data->>'username', split_part(new.email, '@', 1), 'user'),
+    '[^a-zA-Z0-9_]', '_', 'g'
+  ));
+  if length(v_base) < 2 then
+    v_base := 'user';
+  end if;
+
+  v_username := v_base;
+  if exists (select 1 from public.profiles where username = v_username) then
+    v_username := left(v_base, 20) || '_' || left(replace(new.id::text, '-', ''), 4);
+  end if;
+
   insert into public.profiles (id, username, display_name, avatar_url, bio, is_online, last_seen, auto_replica_enabled, plan_tier)
   values (
     new.id,
-    coalesce(new.raw_user_meta_data->>'username', split_part(new.email, '@', 1)),
+    v_username,
     coalesce(new.raw_user_meta_data->>'display_name', new.raw_user_meta_data->>'username', split_part(new.email, '@', 1)),
     coalesce(new.raw_user_meta_data->>'avatar_url', ''),
     '',
@@ -314,7 +330,7 @@ begin
 
   return new;
 end;
-$$ language plpgsql security definer;
+$$ language plpgsql security definer set search_path = public;
 
 drop trigger if exists on_auth_user_created on auth.users;
 create trigger on_auth_user_created
