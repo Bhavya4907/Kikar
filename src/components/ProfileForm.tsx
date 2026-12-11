@@ -25,17 +25,26 @@ export default function ProfileForm({ session, profile, onSaved, onCancel }: Pro
   async function saveProfile() {
     setSaving(true)
     try {
-      const updatedData = {
+      const baseData = {
         id: session.user.id,
         username: profile?.username || session.user.user_metadata?.username || session.user.email?.split("@")[0] || "user",
         display_name: editProfile.display_name,
         bio: editProfile.bio,
         avatar_url: editProfile.avatar_url,
+      }
+      const fullData = {
+        ...baseData,
         auto_replica_enabled: editProfile.auto_replica_enabled,
         replica_status_note: editProfile.replica_status_note,
       }
-      const { error } = await supabase.from("profiles")
-        .upsert(updatedData, { onConflict: "id" })
+      let { error } = await supabase.from("profiles")
+        .upsert(fullData, { onConflict: "id" })
+
+      // Fallback if DB hasn't run v5 schema migration yet (missing replica columns)
+      if (error && (error.code === "42703" || error.code === "PGRST204" || error.message?.includes("does not exist") || error.message?.includes("schema cache"))) {
+        const retry = await supabase.from("profiles").upsert(baseData, { onConflict: "id" })
+        error = retry.error
+      }
 
       if (error) {
         console.error("Failed to save profile:", error)

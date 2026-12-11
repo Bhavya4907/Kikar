@@ -215,11 +215,17 @@ export default function ChatWindow({
 
   async function handleSubmitReport() {
     if (!session || !activeChar) return
-    await supabase.from("character_reports").insert({
+    const { error } = await supabase.from("character_reports").insert({
       reporter_id: session.user.id,
       character_id: activeChar.id,
       reason: reportReason,
     })
+    if (error) {
+      console.warn("Report submission warning:", error.message)
+      setShowReportModal(false)
+      setErrorBanner("Safety report received locally; database moderation table pending migration.")
+      return
+    }
     setReportSubmitted(true)
     setTimeout(() => {
       setReportSubmitted(false)

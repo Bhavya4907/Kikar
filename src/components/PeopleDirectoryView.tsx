@@ -49,7 +49,7 @@ export default function PeopleDirectoryView({
 
       // Tab filter
       if (filterTab === "online" && !p.is_online) return false
-      if (filterTab === "replica" && !p.auto_replica_enabled) return false
+      if (filterTab === "replica" && p.auto_replica_enabled === false) return false
       if (filterTab === "chats" && !existingConvoPartnerIds.has(p.id)) return false
 
       // Search query filter (matches username, display_name, status note, or bio)
@@ -202,7 +202,7 @@ export default function PeopleDirectoryView({
         {([
           { id: "online",  label: "Online Now", count: onlineCount },
           { id: "chats",   label: "Existing Chats", count: conversations.length },
-          { id: "replica", label: "Has Digital Replica", count: allProfiles.filter(p => p.auto_replica_enabled).length },
+          { id: "replica", label: "Has Digital Replica", count: allProfiles.filter(p => p.auto_replica_enabled !== false).length },
           { id: "all",     label: "All Fellows", count: allProfiles.length },
         ] as const).map(tab => (
           <button
@@ -399,7 +399,7 @@ export default function PeopleDirectoryView({
                         : "Offline"}
                     </span>
 
-                    {p.auto_replica_enabled && (
+                    {p.auto_replica_enabled !== false && (
                       <span style={{
                         fontSize: 10,
                         fontWeight: 600,

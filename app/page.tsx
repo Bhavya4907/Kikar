@@ -110,7 +110,7 @@ export default function Home() {
       }
       const { data: profiles } = await supabase
         .from("profiles")
-        .select("id,username,display_name,avatar_url,is_online,last_seen,auto_replica_enabled,replica_status_note,plan_tier")
+        .select("*")
         .in("id", ids)
       const profileMap = Object.fromEntries((profiles || []).map(p => [p.id, p]))
       const enriched = data.map(c => ({
@@ -358,7 +358,7 @@ export default function Home() {
 
     if (existing) {
       const ids = [existing.user1_id, existing.user2_id]
-      const { data: profiles } = await supabase.from("profiles").select("id,username,display_name,avatar_url,is_online,last_seen,auto_replica_enabled,replica_status_note").in("id", ids)
+      const { data: profiles } = await supabase.from("profiles").select("*").in("id", ids)
       const profileMap = Object.fromEntries((profiles || []).map(p => [p.id, p]))
       openConvo({ ...existing, user1: profileMap[existing.user1_id], user2: profileMap[existing.user2_id] })
       return
@@ -372,7 +372,7 @@ export default function Home() {
 
     if (data) {
       const ids = [data.user1_id, data.user2_id]
-      const { data: profiles } = await supabase.from("profiles").select("id,username,display_name,avatar_url,is_online,last_seen,auto_replica_enabled,replica_status_note").in("id", ids)
+      const { data: profiles } = await supabase.from("profiles").select("*").in("id", ids)
       const profileMap = Object.fromEntries((profiles || []).map(p => [p.id, p]))
       const enriched = { ...data, user1: profileMap[data.user1_id], user2: profileMap[data.user2_id] }
       setConversations(prev => [enriched, ...prev])
